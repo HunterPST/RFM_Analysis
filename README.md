@@ -1,0 +1,19 @@
+Purpose This script generates a single customer segmentation report using RFM (Recency, Frequency, Monetary) on a filtered CRM dataset. It log-transforms RFM values, scales them robustly, clusters customers with KMeans into four clusters, and maps those clusters into business-friendly segments.
+
+Data source The script currently loads data from the file Commissions Live Report.csv using cp1252 encoding and parses Invoice Date as a date.
+
+Required input columns The input data must contain the following columns with these exact names: Invoice Date, Primary Customer ID, Primary Customer, Commission Amount, Invoice Number, PO Number, Manufacturer Parent Company, Customer Region, and Sales Team.
+
+Key configuration Two column name constants are defined: MANU_COL is set to Manufacturer Parent Company and SALES_COL is set to Commission Amount. Optional outputs are controlled by SAVE_FILTERED_SALES_DATA and SAVE_PLOTS, both disabled by default. The run identifier used for filenames and console labels is RUN_LABEL (default CRM_Filtered).
+
+Date window behavior The report automatically uses today as the end date and applies a rolling two-year window ending today. Rows outside the date window are removed, and the script exits if no data remains after filtering.
+
+Processing flow After loading, rows missing Primary Customer ID are removed and rows with non-positive Commission Amount are excluded. Frequency is based on a transaction identifier called Alt_ID, which prefers Invoice Number, falls back to PO Number if needed, and finally falls back to a synthetic value derived from Primary Customer ID when both are missing. The script then aggregates to one row per customer to compute Recency as days since the most recent invoice, Frequency as the number of unique transactions, and Monetary as the sum of commission amount. Customer Region and Sales Team are merged back onto the customer-level table for context.
+
+Clustering and segmentation Recency, Frequency, and Monetary are transformed using log1p to reduce skew and then scaled using RobustScaler. KMeans clustering assigns each customer to one of four clusters. Cluster profiles are scored using the formula negative Recency plus Frequency plus Monetary, clusters are ranked by this score, and then mapped from best to worst into the segment labels Champions, Loyal, Infrequent Buyers, and At Risk / Lapsed. A separation-based confidence label is computed for each cluster and any low-confidence cluster separations are collected into a summary that prints at the end.
+
+Top manufacturer enrichment Manufacturer names are cleaned so missing or blank values become Unknown. The script computes total commission by customer and manufacturer, keeps the top three manufacturers per customer, calculates each top manufacturer’s share of the customer’s total spend, and merges these fields into the final customer-level output as Top1, Top2, and Top3 manufacturer, commission, and share columns.
+
+Outputs All outputs are written to the folder ALL_RFM_OUTPUT. The primary output is a customer-level CSV named RFM_Segments_{RUN_LABEL}_{date_range_label}_{timestamp}.csv. If SAVE_FILTERED_SALES_DATA is enabled, the filtered input rows used for the run are also saved as a CSV. If SAVE_PLOTS is enabled, two PNG plots are saved, one showing RFM histograms and one showing mean RFM per cluster.
+
+Notes for collaborators The function that runs the pipeline is run_rfm(df, run_label). The script still contains legacy group dictionaries at the top marked as no longer used; the current execution path performs only a single run using RUN_LABEL. To change the number of segments, adjust KMeans(n_clusters=4, ...) and the segment label mapping so they stay consistent. To switch from CSV to a database source, replace the pd.read_csv(...) load step with a query that returns the same required columns.
